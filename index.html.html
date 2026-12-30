@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Banana Garage — Panel ESP32 CYD 2.8"</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background:
+                radial-gradient(900px 420px at 50% -10%, rgba(250, 204, 21, 0.10), transparent 60%),
+                radial-gradient(700px 380px at 85% 20%, rgba(56, 189, 248, 0.06), transparent 55%),
+                #07080a;
+            color: #f4f4f5;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .font-gauge {
+            font-family: 'Chakra Petch', 'Inter', sans-serif;
+        }
+        /* Geometryczna, matowo-karbonowa ramka obudowy ESP32 */
+        .esp-bezel {
+            background-color: #121316;
+            background-image:
+                radial-gradient(circle at 25% 15%, rgba(255, 255, 255, 0.08), transparent 48%),
+                linear-gradient(135deg, rgba(255, 255, 255, 0.08) 25%, transparent 25%),
+                linear-gradient(225deg, rgba(255, 255, 255, 0.06) 25%, transparent 25%),
+                linear-gradient(45deg, rgba(255, 255, 255, 0.04) 25%, transparent 25%),
+                linear-gradient(315deg, rgba(255, 255, 255, 0.05) 25%, #121316 25%);
+            background-position: 0 0, 18px 0, 18px -18px, 0 18px, -18px 0;
+            background-size: 100% 100%, 36px 36px;
+            box-shadow:
+                0 28px 65px -18px rgba(0, 0, 0, 0.92),
+                0 0 0 1px rgba(255, 255, 255, 0.07),
+                inset 0 1px 0 rgba(255, 255, 255, 0.14),
+                inset 0 -2px 6px rgba(0, 0, 0, 0.85);
+        }
+        .lcd-glare {
+            background: linear-gradient(125deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 52%);
+        }
+        .ui-card {
+            background: linear-gradient(180deg, rgba(24, 24, 27, 0.85) 0%, rgba(14, 15, 18, 0.94) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: 0 12px 30px -16px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, rgba(250, 204, 21, 0.45), rgba(63, 63, 70, 0.9));
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            background: #f4f4f5;
+            border: 2px solid #09090b;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center pb-14 antialiased selection:bg-yellow-400 selection:text-black">
+    <!-- Nagłówek -->
+    <header class="w-full max-w-2xl px-4 pt-6 pb-4 flex items-center justify-between border-b border-white/10">
+        <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-zinc-800 to-zinc-950 border border-white/10 flex items-center justify-center shadow-lg">
+                <span class="text-xl" role="img" aria-label="Banana">🍌</span>
+            </div>
+            <div>
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-none text-white">
+                    BANANA <span id="brand-accent" class="text-yellow-400">GARAGE</span>
+                </h1>
+                <p class="text-xs text-zinc-400 font-mono mt-1">ESP32 CYD 2.8" • Panel OBD2 &amp; PWA</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 bg-zinc-900/90 border border-white/10 px-3.5 py-1.5 rounded-full">
+            <span id="conn-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="conn-label" class="text-[11px] font-mono tracking-wider text-zinc-200">SYMULACJA</span>
+        </div>
+    </header>
+
+    <main class="w-full max-w-2xl px-4 mt-5 space-y-5">
+        <!-- Tryb połączenia -->
+        <section class="ui-card rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Tryb połączenia">
+                <button data-conn="sim" class="conn-btn px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition">Symulacja</button>
+                <button data-conn="wifi" class="conn-btn px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition">ESP32 Wi-Fi API</button>
+                <button data-conn="serial" class="conn-btn px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition">WebSerial</button>
+            </div>
+            <div class="flex items-center gap-2 flex-1 min-w-[200px] justify-end">
+                <input id="esp-ip-input" type="text" value="http://192.168.4.1" class="w-full max-w-[210px] bg-black/60 border border-white/10 rounded-xl px-3 py-1.5 text-xs font-mono text-zinc-200 focus:outline-none focus:border-yellow-400/70" placeholder="http://192.168.4.1">
+                <button id="btn-connect-action" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition active:scale-95">Test</button>
+            </div>
+        </section>
+
+        <!-- Podgląd ekranu ESP32 2.8" -->
+        <section class="flex flex-col items-center">
+            <div class="w-full max-w-[500px] flex items-center justify-between mb-2.5 px-1">
+                <span class="text-[11px] font-semibold uppercase tracking-widest text-zinc-400">Wyświetlacz 2.8" (320×240 px)</span>
+                <span id="live-status-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-200">WIDOK: MULTI 02</span>
+            </div>
+
+            <div class="esp-bezel w-full max-w-[500px] px-4 py-4 sm:px-5 sm:py-5 rounded-3xl relative flex items-center gap-3">
+                <div id="esp-screen-wrapper" class="relative flex-1 aspect-[4/3] rounded-lg overflow-hidden border border-black bg-[#040404] shadow-[inset_0_0_24px_rgba(0,0,0,0.98)] select-none">
+                    <div class="lcd-glare pointer-events-none absolute inset-0 z-10"></div>
+                    <div id="screen-content" class="w-full h-full flex flex-col justify-between p-1.5 sm:p-2 transition-all duration-150 font-gauge bg-[#040404] text-white">
+                        <!-- Górny pasek LCD -->
+                        <div class="flex items-center justify-between text-[9px] sm:text-[10px] font-mono border-b border-zinc-800 pb-1">
+                            <button id="lcd-btn-log" class="flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 hover:border-red-500 transition">
+                                <span id="log-dot" class="w-1.5 h-1.5 rounded-full bg-zinc-400"></span>
+                                <span>LOG</span>
+                            </button>
+                            <span id="lcd-page-title" class="font-bold tracking-widest text-zinc-200">MULTI 02</span>
+                            <span id="lcd-live-pill" class="text-emerald-400 font-bold">● LIVE</span>
+                        </div>
+
+                        <!-- Segmentowy pasek RPM -->
+                        <div class="py-1">
+                            <div id="rpm-bargraph" class="flex gap-[2px] h-3 sm:h-3.5 w-full"></div>
+                            <div class="flex justify-between text-[8px] font-mono text-zinc-500 mt-0.5 px-0.5">
+                                <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span class="text-red-500 font-bold">6</span>
+                            </div>
+                        </div>
+
+                        <!-- Środek LCD -->
+                        <div id="lcd-main-grid" class="flex-1 min-h-0 my-0.5"></div>
+
+                        <!-- Dolne przyciski dotykowe na ekranie -->
+                        <div class="grid grid-cols-4 gap-1 pt-1 border-t border-zinc-800 text-[9px] sm:text-[10px] font-mono font-bold">
+                            <button id="lcd-btn-menu" class="py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200">MENU</button>
+                            <button id="lcd-btn-prev" class="py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200">&lt; PREV</button>
+                            <button id="lcd-btn-next" class="py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200">NEXT &gt;</button>
+                            <button id="lcd-btn-night" class="py-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200"><span id="night-btn-text">NIGHT</span></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Prawy margines ze śrubami M2.5 -->
+                <div class="hidden sm:flex flex-col justify-between h-36 py-2">
+                    <span class="w-3.5 h-3.5 rounded-full bg-zinc-950 border border-white/15 shadow-inner"></span>
+                    <span class="w-3.5 h-3.5 rounded-full bg-zinc-950 border border-white/15 shadow-inner"></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sterowanie symulacją i jasnością -->
+        <section class="ui-card rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-white tracking-tight">Symulacja jazdy &amp; jasność</h2>
+                <button id="btn-toggle-demo" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-black transition active:scale-95">
+                    Start jazda demo
+                </button>
+            </div>
+
+            <div class="space-y-2">
+                <div class="flex justify-between text-xs font-mono">
+                    <span class="text-zinc-400">Ręczny gaz / RPM (0–6500)</span>
+                    <span id="rpm-slider-display" class="font-bold text-zinc-100">2770 RPM</span>
+                </div>
+                <input type="range" id="rpm-slider" min="0" max="6500" step="10" value="2770" class="w-full">
+            </div>
+
+            <div class="space-y-2">
+                <div class="flex justify-between text-xs font-mono">
+                    <span class="text-zinc-400">Jasność ekranu</span>
+                    <span id="brightness-display" class="font-bold text-zinc-100">100%</span>
+                </div>
+                <input type="range" id="brightness-slider" min="15" max="100" step="5" value="100" class="w-full">
+            </div>
+        </section>
+
+        <!-- Przełącznik trybu ekranu -->
+        <section class="ui-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+                <h2 class="text-sm font-bold text-white tracking-tight">Przełącznik trybu (Ekrany)</h2>
+                <span class="text-[11px] font-mono text-zinc-500">3 układy</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button data-mode="MULTI 01" class="mode-btn p-3.5 rounded-xl border text-left transition-all active:scale-[0.98]">
+                    <div class="font-bold text-sm font-mono">MULTI 01</div>
+                    <div class="text-[11px] text-zinc-400 mt-0.5">KM/H + Bieg + RPM + V</div>
+                </button>
+                <button data-mode="MULTI 02" class="mode-btn p-3.5 rounded-xl border text-left transition-all active:scale-[0.98]">
+                    <div class="font-bold text-sm font-mono">MULTI 02</div>
+                    <div class="text-[11px] text-zinc-400 mt-0.5">Oryginał: RPM, Throttle, Oil, Coolant</div>
+                </button>
+                <button data-mode="MULTI 03" class="mode-btn p-3.5 rounded-xl border text-left transition-all active:scale-[0.98]">
+                    <div class="font-bold text-sm font-mono">MULTI 03</div>
+                    <div class="text-[11px] text-zinc-400 mt-0.5">Siatka 4×: RPM, Speed, Oil, Gear/V</div>
+                </button>
+            </div>
+        </section>
+
+        <!-- Motyw kolorystyczny -->
+        <section class="ui-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <button data-theme="original" class="theme-btn p-3.5 rounded-xl border flex items-center gap-3 transition-all active:scale-[0.98]">
+                    <span class="w-5 h-5 rounded-full border border-white/25 flex-shrink-0" style="background: linear-gradient(135deg, #e4e4e7 50%, #ef4444 50%);"></span>
+                    <div class="text-left">
+                        <div class="text-xs font-bold">OEM Ice / Red</div>
+                    </div>
+                </button>
+                <button data-theme="banana" class="theme-btn p-3.5 rounded-xl border flex items-center gap-3 transition-all active:scale-[0.98]">
+                    <span class="w-5 h-5 rounded-full border border-white/25 flex-shrink-0" style="background-color: #FFD600;"></span>
+                    <div class="text-left">
+                        <div class="text-xs font-bold">Banana Color</div>
+                    </div>
+                </button>
+                <button data-theme="red" class="theme-btn p-3.5 rounded-xl border flex items-center gap-3 transition-all active:scale-[0.98]">
+                    <span class="w-5 h-5 rounded-full border border-white/25 flex-shrink-0" style="background-color: #B91C1C;"></span>
+                    <div class="text-left">
+                        <div class="text-xs font-bold">Blood Red</div>
+                    </div>
+                </button>
+                <button data-theme="blue" class="theme-btn p-3.5 rounded-xl border flex items-center gap-3 transition-all active:scale-[0.98]">
+                    <span class="w-5 h-5 rounded-full border border-white/25 flex-shrink-0" style="background-color: #38BDF8;"></span>
+                    <div class="text-left">
+                        <div class="text-xs font-bold">Cobalt Blue</div>
+                    </div>
+                </button>
+            </div>
+        </section>
+
+        <!-- JSON i eksport Arduino -->
+        <section class="ui-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-sm font-bold text-white tracking-tight">Podgląd JSON na żywo (/api/config)</h2>
+                <div class="flex flex-wrap gap-2">
+                    <button id="btn-open-gear" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-white/10 transition active:scale-95">
+                        Przełożenia i koła
+                    </button>
+                    <button id="btn-download-ino" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-black transition active:scale-95">
+                        Pobierz kod ESP32 (Arduino)
+                    </button>
+                </div>
+            </div>
+            <pre id="live-json-preview" class="bg-black/75 border border-white/10 rounded-xl p-3.5 text-[11px] font-mono text-emerald-400 overflow-x-auto leading-relaxed"></pre>
+            <button id="btn-show-json" class="w-full py-3 rounded-xl font-extrabold text-sm tracking-wide transition bg-white text-black hover:bg-zinc-200">
+                WYŚLIJ DO ESP32 / OTWÓRZ JSON
+            </button>
+        </section>
+    </main>
+
+    <!-- Szuflada MENU -->
+    <div id="menu-drawer" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 hidden justify-end">
+        <div class="w-full max-w-sm bg-zinc-900 border-l border-zinc-700 h-full p-5 flex flex-col justify-between overflow-y-auto">
+            <div class="space-y-4">
+                <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+                    <h3 class="font-bold text-base text-white">Szybkie ustawienia (MENU)</h3>
+                    <button id="btn-close-menu" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white">✕</button>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs font-mono text-zinc-400">Próg Shift-Light (RPM)</label>
+                    <input id="shift-rpm-input" type="number" min="3000" max="8000" step="100" value="5800" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-mono text-white">
+                </div>
+                <div class="flex items-center justify-between py-2 border-b border-zinc-800">
+                    <span class="text-sm text-zinc-200">Tryb nocny (NIGHT)</span>
+                    <button id="drawer-night-toggle" class="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-zinc-800 text-zinc-100">WYŁ</button>
+                </div>
+                <div class="flex items-center justify-between py-2 border-b border-zinc-800">
+                    <span class="text-sm text-zinc-200">Rejestracja LOG</span>
+                    <button id="drawer-log-toggle" class="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-zinc-800 text-zinc-100">WYŁ</button>
+                </div>
+                <button id="drawer-open-gear" class="w-full py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-semibold text-white transition">
+                    Konfiguracja przełożeń i kół
+                </button>
+            </div>
+            <button id="drawer-copy-ino" class="w-full py-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-sm transition mt-6">
+                Kopiuj szkic Arduino ESP32
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal przełożeń -->
+    <div id="gear-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-base text-white">Przełożenia i rozmiar kół</h3>
+                    <p class="text-xs text-zinc-400">Używane do obliczania biegu (1–6 / N)</p>
+                </div>
+                <button id="btn-close-gear" class="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 text-xs font-mono">
+                <label class="space-y-1"><span class="text-zinc-400">Przełożenie główne</span><input id="cfg-final-drive" type="number" step="0.01" value="3.94" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">Obwód koła (mm)</span><input id="cfg-tire-circ" type="number" step="5" value="1960" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">1. bieg</span><input id="cfg-g1" type="number" step="0.01" value="3.50" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">2. bieg</span><input id="cfg-g2" type="number" step="0.01" value="2.14" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">3. bieg</span><input id="cfg-g3" type="number" step="0.01" value="1.48" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">4. bieg</span><input id="cfg-g4" type="number" step="0.01" value="1.12" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">5. bieg</span><input id="cfg-g5" type="number" step="0.01" value="0.90" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+                <label class="space-y-1"><span class="text-zinc-400">6. bieg</span><input id="cfg-g6" type="number" step="0.01" value="0.76" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2.5 py-2 text-white"></label>
+            </div>
+            <button id="btn-save-gear" class="w-full py-2.5 rounded-xl bg-zinc-100 hover:bg-white text-black font-bold text-sm transition">Zapisz konfigurację</button>
+        </div>
+    </div>
+
+    <!-- Modal JSON -->
+    <div id="json-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-base text-white">Payload JSON dla ESP32</h3>
+                <button id="btn-close-json" class="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white">✕</button>
+            </div>
+            <pre id="json-output" class="bg-black/80 border border-white/10 rounded-xl p-3 text-xs font-mono text-emerald-400 overflow-x-auto max-h-72"></pre>
+            <button id="btn-copy-json" class="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-black font-bold text-sm transition">Kopiuj JSON</button>
+        </div>
+    </div>
+
+    <script>
+        const MODES = ['MULTI 01', 'MULTI 02', 'MULTI 03'];
+        const THEMES = {
+            original: { accent: '#f4f4f5', redValue: '#ef4444', barActive: '#e4e4e7', barRed: '#ef4444' },
+            banana:   { accent: '#facc15', redValue: '#f97316', barActive: '#facc15', barRed: '#ef4444' },
+            red:      { accent: '#dc2626', redValue: '#991b1b', barActive: '#dc2626', barRed: '#ffffff' },
+            blue:     { accent: '#38bdf8', redValue: '#60a5fa', barActive: '#38bdf8', barRed: '#ef4444' }
+        };
+
+        const state = {
+            modeIndex: 1,
+            theme: 'original',
+            nightMode: false,
+            brightness: 100,
+            shiftRpm: 5800,
+            connectionMode: 'sim',
+            espUrl: 'http://192.168.4.1',
+            logging: false,
+            demoMode: false,
+            rpm: 2770,
+            throttle: 15.3,
+            oilTemp: 87.0,
+            coolantTemp: 105.0,
+            speed: 68,
+            gear: '3',
+            volt: 14.1,
+            boost: 0.45,
+            gearConfig: {
+                finalDrive: 3.94,
+                tireCircMm: 1960,
+                ratios: [3.50, 2.14, 1.48, 1.12, 0.90, 0.76]
+            }
+        };
+
+        const pageTitleEl = document.getElementById('lcd-page-title');
+        const statusBadgeEl = document.getElementById('live-status-badge');
+        const screenContentEl = document.getElementById('screen-content');
+        const nightBtnTextEl = document.getElementById('night-btn-text');
+        const mainGridEl = document.getElementById('lcd-main-grid');
+        const logDotEl = document.getElementById('log-dot');
+        const connLabel = document.getElementById('conn-label');
+        const liveJsonPreview = document.getElementById('live-json-preview');
+        const jsonModal = document.getElementById('json-modal');
+        const jsonOutput = document.getElementById('json-output');
+
+        function initBargraph() {
+            const container = document.getElementById('rpm-bargraph');
+            if (!container) return;
+            container.innerHTML = '';
+            for (let i = 0; i < 36; i++) {
+                const seg = document.createElement('div');
+                seg.id = `rpm-seg-${i}`;
+                seg.className = 'flex-1 h-full rounded-[1px] transition-colors duration-75';
+                container.appendChild(seg);
+            }
+        }
+
+        function updateBargraph() {
+            const t = THEMES[state.theme];
+            const ratio = Math.max(0, Math.min(1, state.rpm / 6500));
+            const activeCount = Math.round(ratio * 36);
+            for (let i = 0; i < 36; i++) {
+                const el = document.getElementById(`rpm-seg-${i}`);
+                if (!el) continue;
+                if (i < activeCount) {
+                    el.style.backgroundColor = i >= 30 ? t.barRed : t.barActive;
+                } else {
+                    el.style.backgroundColor = 'rgba(255,255,255,0.12)';
+                }
+            }
+        }
+
+        function calculateGear(rpm, speedKmh) {
+            if (rpm < 900 || speedKmh < 3) return 'N';
+            const { finalDrive, tireCircMm, ratios } = state.gearConfig;
+            let bestGear = 'N';
+            let bestDiff = Infinity;
+            ratios.forEach((r, idx) => {
+                const expected = (rpm * tireCircMm * 60) / (r * finalDrive * 1000000);
+                const diff = Math.abs(expected - speedKmh);
+                if (diff < bestDiff && diff < 20) {
+                    bestDiff = diff;
+                    bestGear = String(idx + 1);
+                }
+            });
+            return bestGear;
+        }
+
+        function getConfigJson() {
+            return {
+                mode: MODES[state.modeIndex],
+                theme: state.theme,
+                night: state.nightMode,
+                brightness: state.brightness,
+                shiftRpm: state.shiftRpm,
+                logging: state.logging,
+                telemetry: {
+                    rpm: Math.round(state.rpm),
+                    speed: Math.round(state.speed),
+                    gear: state.gear,
+                    throttle: Number(state.throttle.toFixed(1)),
+                    oilTemp: Number(state.oilTemp.toFixed(1)),
+                    coolantTemp: Number(state.coolantTemp.toFixed(1))
+                }
+            };
+        }
+
+        function syncLiveJsonPreview() {
+            liveJsonPreview.textContent = JSON.stringify(getConfigJson(), null, 2);
+        }
+
+        function renderScreen() {
+            const t = THEMES[state.theme];
+            const mode = MODES[state.modeIndex];
+            pageTitleEl.textContent = mode;
+            statusBadgeEl.textContent = `WIDOK: ${mode}`;
+            const effectiveBrightness = state.nightMode ? Math.min(state.brightness, 45) : state.brightness;
+            screenContentEl.style.filter = state.nightMode
+                ? `brightness(${effectiveBrightness}%) sepia(18%)`
+                : `brightness(${effectiveBrightness}%)`;
+            nightBtnTextEl.textContent = state.nightMode ? 'DAY' : 'NIGHT';
+            updateBargraph();
+
+            if (mode === 'MULTI 02') {
+                mainGridEl.innerHTML = `
+                    <div class="grid grid-cols-12 h-full border border-zinc-800 rounded-[3px] divide-x divide-zinc-800">
+                        <div class="col-span-7 flex flex-col justify-between p-1.5">
+                            <div class="flex-1 flex flex-col items-center justify-center border-b border-zinc-800/80">
+                                <span class="font-mono font-extrabold text-4xl sm:text-5xl leading-none" style="color:${t.accent}">${Math.round(state.rpm)}</span>
+                                <span class="text-[9px] font-mono text-zinc-400 mt-1">RPM</span>
+                            </div>
+                            <div class="pt-1.5 flex items-end justify-between">
+                                <div>
+                                    <div class="text-[8px] font-mono text-zinc-400">OIL TEMP</div>
+                                    <div class="font-mono font-extrabold text-xl sm:text-2xl leading-none" style="color:${t.redValue}">${state.oilTemp.toFixed(1)}</div>
+                                </div>
+                                <span class="text-[9px] font-mono text-zinc-400">°C</span>
+                            </div>
+                        </div>
+                        <div class="col-span-5 flex flex-col divide-y divide-zinc-800">
+                            <div class="flex-1 flex flex-col items-center justify-center p-1">
+                                <span class="text-[8px] font-mono text-zinc-400">THROTTLE</span>
+                                <span class="font-mono font-extrabold text-xl sm:text-2xl leading-tight" style="color:${t.accent}">${state.throttle.toFixed(1)}</span>
+                                <span class="text-[8px] font-mono text-zinc-500">%</span>
+                            </div>
+                            <div class="flex-1 flex flex-col items-center justify-center p-1">
+                                <span class="text-[8px] font-mono text-zinc-400">COOLANT TEMP</span>
+                                <span class="font-mono font-extrabold text-xl sm:text-2xl leading-tight" style="color:${t.accent}">${state.coolantTemp.toFixed(1)}</span>
+                                <span class="text-[8px] font-mono text-zinc-500">°C</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else if (mode === 'MULTI 01') {
+                mainGridEl.innerHTML = `
+                    <div class="grid grid-cols-12 h-full border border-zinc-800 rounded-[3px] divide-x divide-zinc-800">
+                        <div class="col-span-7 flex flex-col items-center justify-center p-2">
+                            <span class="text-[9px] font-mono text-zinc-400">SPEED</span>
+                            <span class="font-mono font-extrabold text-5xl sm:text-6xl leading-none my-1" style="color:${t.accent}">${Math.round(state.speed)}</span>
+                            <span class="text-[10px] font-mono text-zinc-400">KM/H • ${Math.round(state.rpm)} RPM</span>
+                        </div>
+                        <div class="col-span-5 flex flex-col divide-y divide-zinc-800">
+                            <div class="flex-1 flex flex-col items-center justify-center">
+                                <span class="text-[8px] font-mono text-zinc-400">GEAR</span>
+                                <span class="font-mono font-extrabold text-3xl leading-none" style="color:${t.redValue}">${state.gear}</span>
+                            </div>
+                            <div class="flex-1 flex flex-col items-center justify-center">
+                                <span class="text-[8px] font-mono text-zinc-400">VOLT</span>
+                                <span class="font-mono font-extrabold text-lg leading-none">${state.volt.toFixed(1)}V</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                mainGridEl.innerHTML = `
+                    <div class="grid grid-cols-2 grid-rows-2 h-full gap-1">
+                        <div class="border border-zinc-800 rounded-[3px] flex flex-col items-center justify-center">
+                            <span class="text-[8px] font-mono text-zinc-400">RPM</span>
+                            <span class="font-mono font-extrabold text-xl" style="color:${t.accent}">${Math.round(state.rpm)}</span>
+                        </div>
+                        <div class="border border-zinc-800 rounded-[3px] flex flex-col items-center justify-center">
+                            <span class="text-[8px] font-mono text-zinc-400">SPEED</span>
+                            <span class="font-mono font-extrabold text-xl">${Math.round(state.speed)} <span class="text-[10px] text-zinc-400">KM/H</span></span>
+                        </div>
+                        <div class="border border-zinc-800 rounded-[3px] flex flex-col items-center justify-center">
+                            <span class="text-[8px] font-mono text-zinc-400">OIL TEMP</span>
+                            <span class="font-mono font-extrabold text-xl" style="color:${t.redValue}">${state.oilTemp.toFixed(1)}°C</span>
+                        </div>
+                        <div class="border border-zinc-800 rounded-[3px] flex flex-col items-center justify-center">
+                            <span class="text-[8px] font-mono text-zinc-400">GEAR / V</span>
+                            <span class="font-mono font-extrabold text-xl">${state.gear} <span class="text-xs text-zinc-400">/ ${state.volt.toFixed(1)}V</span></span>
+                        </div>
+                    </div>
+                `;
+            }
+            syncLiveJsonPreview();
+        }
+
+        function updateUIControls() {
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                const active = btn.dataset.mode === MODES[state.modeIndex];
+                btn.className = `mode-btn p-3.5 rounded-xl border text-left transition-all active:scale-[0.98] ${
+                    active ? 'border-yellow-400 bg-yellow-400/10 text-white' : 'border-white/10 bg-black/30 text-zinc-300 hover:border-white/25'
+                }`;
+            });
+            document.querySelectorAll('.theme-btn').forEach(btn => {
+                const active = btn.dataset.theme === state.theme;
+                btn.className = `theme-btn p-3.5 rounded-xl border flex items-center gap-3 transition-all active:scale-[0.98] ${
+                    active ? 'border-yellow-400 bg-yellow-400/10 text-white' : 'border-white/10 bg-black/30 text-zinc-300 hover:border-white/25'
+                }`;
+            });
+            document.querySelectorAll('.conn-btn').forEach(btn => {
+                const active = btn.dataset.conn === state.connectionMode;
+                btn.className = `conn-btn px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition ${
+                    active ? 'border-yellow-400 bg-yellow-400 text-black' : 'border-white/10 bg-black/40 text-zinc-300 hover:border-white/25'
+                }`;
+            });
+            const labels = { sim: 'SYMULACJA', wifi: 'WI-FI API', serial: 'WEBSERIAL' };
+            connLabel.textContent = labels[state.connectionMode] || 'SYMULACJA';
+        }
+
+        // Przełączniki
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.modeIndex = MODES.indexOf(btn.dataset.mode);
+                updateUIControls();
+                renderScreen();
+            });
+        });
+        document.querySelectorAll('.theme-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.theme = btn.dataset.theme;
+                updateUIControls();
+                renderScreen();
+            });
+        });
+        document.querySelectorAll('.conn-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.connectionMode = btn.dataset.conn;
+                updateUIControls();
+                syncLiveJsonPreview();
+            });
+        });
+
+        // Suwaki
+        const rpmSlider = document.getElementById('rpm-slider');
+        const rpmDisplay = document.getElementById('rpm-slider-display');
+        rpmSlider.addEventListener('input', (e) => {
+            state.rpm = parseInt(e.target.value, 10);
+            state.throttle = Math.min(100, Math.max(4, (state.rpm / 6500) * 85));
+            state.speed = Math.round((state.rpm / 6500) * 195);
+            state.gear = calculateGear(state.rpm, state.speed);
+            rpmDisplay.textContent = `${state.rpm} RPM`;
+            renderScreen();
+        });
+
+        const brightnessSlider = document.getElementById('brightness-slider');
+        const brightnessDisplay = document.getElementById('brightness-display');
+        brightnessSlider.addEventListener('input', (e) => {
+            state.brightness = parseInt(e.target.value, 10);
+            brightnessDisplay.textContent = `${state.brightness}%`;
+            renderScreen();
+        });
+
+        // Demo jazdy
+        let demoTimer = null;
+        const btnDemo = document.getElementById('btn-toggle-demo');
+        btnDemo.addEventListener('click', () => {
+            state.demoMode = !state.demoMode;
+            btnDemo.textContent = state.demoMode ? 'Pauza demo' : 'Start jazda demo';
+            if (state.demoMode) {
+                let dir = 1;
+                demoTimer = setInterval(() => {
+                    state.rpm += dir * 180;
+                    if (state.rpm >= 6300) dir = -1;
+                    if (state.rpm <= 1100) dir = 1;
+                    state.speed = Math.round((state.rpm / 6500) * 195);
+                    state.throttle = Math.min(100, Math.max(8, (state.rpm / 6500) * 92));
+                    state.gear = calculateGear(state.rpm, state.speed);
+                    rpmSlider.value = Math.round(state.rpm);
+                    rpmDisplay.textContent = `${Math.round(state.rpm)} RPM`;
+                    renderScreen();
+                }, 120);
+            } else {
+                clearInterval(demoTimer);
+            }
+        });
+
+        // Przyciski LCD
+        document.getElementById('lcd-btn-prev').addEventListener('click', () => {
+            state.modeIndex = (state.modeIndex - 1 + MODES.length) % MODES.length;
+            updateUIControls();
+            renderScreen();
+        });
+        document.getElementById('lcd-btn-next').addEventListener('click', () => {
+            state.modeIndex = (state.modeIndex + 1) % MODES.length;
+            updateUIControls();
+            renderScreen();
+        });
+        document.getElementById('lcd-btn-night').addEventListener('click', () => {
+            state.nightMode = !state.nightMode;
+            renderScreen();
+        });
+        document.getElementById('lcd-btn-log').addEventListener('click', () => {
+            state.logging = !state.logging;
+            logDotEl.className = state.logging ? 'w-1.5 h-1.5 rounded-full bg-red-500 animate-ping' : 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+            syncLiveJsonPreview();
+        });
+
+        // Szuflada MENU
+        const menuDrawer = document.getElementById('menu-drawer');
+        document.getElementById('lcd-btn-menu').addEventListener('click', () => {
+            menuDrawer.classList.remove('hidden');
+            menuDrawer.classList.add('flex');
+        });
+        document.getElementById('btn-close-menu').addEventListener('click', () => {
+            menuDrawer.classList.add('hidden');
+            menuDrawer.classList.remove('flex');
+        });
+        document.getElementById('drawer-night-toggle').addEventListener('click', () => {
+            state.nightMode = !state.nightMode;
+            renderScreen();
+        });
+        document.getElementById('drawer-log-toggle').addEventListener('click', () => {
+            state.logging = !state.logging;
+            logDotEl.className = state.logging ? 'w-1.5 h-1.5 rounded-full bg-red-500 animate-ping' : 'w-1.5 h-1.5 rounded-full bg-zinc-400';
+            syncLiveJsonPreview();
+        });
+        document.getElementById('shift-rpm-input').addEventListener('change', (e) => {
+            state.shiftRpm = Math.min(8000, Math.max(3000, parseInt(e.target.value, 10) || 5800));
+            syncLiveJsonPreview();
+        });
+
+        // Modal przełożeń
+        const gearModal = document.getElementById('gear-modal');
+        document.getElementById('btn-open-gear').addEventListener('click', () => {
+            gearModal.classList.remove('hidden');
+            gearModal.classList.add('flex');
+        });
+        document.getElementById('drawer-open-gear').addEventListener('click', () => {
+            menuDrawer.classList.add('hidden');
+            menuDrawer.classList.remove('flex');
+            gearModal.classList.remove('hidden');
+            gearModal.classList.add('flex');
+        });
+        document.getElementById('btn-close-gear').addEventListener('click', () => {
+            gearModal.classList.add('hidden');
+            gearModal.classList.remove('flex');
+        });
+        document.getElementById('btn-save-gear').addEventListener('click', () => {
+            state.gearConfig.finalDrive = parseFloat(document.getElementById('cfg-final-drive').value) || 3.94;
+            state.gearConfig.tireCircMm = parseFloat(document.getElementById('cfg-tire-circ').value) || 1960;
+            state.gearConfig.ratios = [
+                parseFloat(document.getElementById('cfg-g1').value) || 3.50,
+                parseFloat(document.getElementById('cfg-g2').value) || 2.14,
+                parseFloat(document.getElementById('cfg-g3').value) || 1.48,
+                parseFloat(document.getElementById('cfg-g4').value) || 1.12,
+                parseFloat(document.getElementById('cfg-g5').value) || 0.90,
+                parseFloat(document.getElementById('cfg-g6').value) || 0.76
+            ];
+            state.gear = calculateGear(state.rpm, state.speed);
+            gearModal.classList.add('hidden');
+            gearModal.classList.remove('flex');
+            renderScreen();
+        });
+
+        // JSON modal + kopiowanie
+        document.getElementById('btn-show-json').addEventListener('click', async () => {
+            const payload = getConfigJson();
+            jsonOutput.textContent = JSON.stringify(payload, null, 2);
+            if (state.connectionMode === 'wifi') {
+                const url = document.getElementById('esp-ip-input').value.trim() || state.espUrl;
+                try {
+                    await fetch(`${url}/api/config`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                } catch (_) {}
+            }
+            jsonModal.classList.remove('hidden');
+            jsonModal.classList.add('flex');
+        });
+        document.getElementById('btn-close-json').addEventListener('click', () => {
+            jsonModal.classList.add('hidden');
+            jsonModal.classList.remove('flex');
+        });
+        document.getElementById('btn-copy-json').addEventListener('click', () => {
+            const ta = document.createElement('textarea');
+            ta.value = jsonOutput.textContent;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        });
+
+        // Pobieranie / kopiowanie szkicu Arduino
+        function buildArduinoSketch() {
+            return `#include <WiFi.h>\n#include <WebServer.h>\n\nWebServer server(80);\n\nvoid handleConfig() {\n  if (server.method() == HTTP_POST) {\n    Serial.println(server.arg("plain"));\n  }\n  server.send(200, "application/json", "{\\"status\\":\\"ok\\"}");\n}\n\nvoid setup() {\n  Serial.begin(115200);\n  WiFi.softAP("BananaGarage", "12345678");\n  server.on("/api/config", HTTP_ANY, handleConfig);\n  server.begin();\n}\n\nvoid loop() {\n  server.handleClient();\n}\n`;
+        }
+        document.getElementById('btn-download-ino').addEventListener('click', () => {
+            const blob = new Blob([buildArduinoSketch()], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'banana_garage_esp32.ino';
+            a.click();
+        });
+        document.getElementById('drawer-copy-ino').addEventListener('click', () => {
+            const ta = document.createElement('textarea');
+            ta.value = buildArduinoSketch();
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        });
+
+        // Test połączenia
+        document.getElementById('btn-connect-action').addEventListener('click', async () => {
+            const url = document.getElementById('esp-ip-input').value.trim() || state.espUrl;
+            try {
+                await fetch(`${url}/api/config`, { method: 'GET', mode: 'no-cors' });
+                connLabel.textContent = 'WI-FI PING';
+            } catch (_) {
+                connLabel.textContent = 'OFFLINE';
+            }
+        });
+
+        initBargraph();
+        updateUIControls();
+        renderScreen();
+    </script>
+</body>
+</html>
